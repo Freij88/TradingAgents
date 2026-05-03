@@ -1,5 +1,7 @@
 import os
+from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlparse
 
 from langchain_core.messages import AIMessage
 from langchain_openai import ChatOpenAI
@@ -120,6 +122,39 @@ _PROVIDER_CONFIG = {
 }
 
 
+def _is_local_hermes_proxy(base_url: Optional[str]) -> bool:
+    if not base_url:
+        return False
+    try:
+        parsed = urlparse(base_url)
+    except ValueError:
+        return False
+    if parsed.scheme not in {"http", "https"}:
+        return False
+    if parsed.hostname not in {"127.0.0.1", "localhost"}:
+        return False
+    return parsed.port == 8642 and parsed.path.rstrip("/") in {"", "/v1"}
+
+
+def _load_hermes_api_server_key() -> Optional[str]:
+    env_key = os.environ.get("API_SERVER_KEY")
+    if env_key:
+        return env_key
+
+    hermes_env_path = Path.home() / ".hermes" / ".env"
+    if not hermes_env_path.exists():
+        return None
+
+    for raw_line in hermes_env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or not line.startswith("API_SERVER_KEY="):
+            continue
+        key = line.split("=", 1)[1].strip()
+        return key or None
+
+    return None
+
+
 class OpenAIClient(BaseLLMClient):
     """Client for OpenAI, Ollama, OpenRouter, and xAI providers.
 
@@ -152,12 +187,24 @@ class OpenAIClient(BaseLLMClient):
             llm_kwargs["base_url"] = self.base_url or default_base
             if api_key_env:
                 api_key = os.environ.get(api_key_env)
+                if (
+                    not api_key
+                    and self.provider == "openai"
+                    and _is_local_hermes_proxy(llm_kwargs["base_url"])
+                ):
+                    api_key = _load_hermes_api_server_key()
                 if api_key:
                     llm_kwargs["api_key"] = api_key
             else:
                 llm_kwargs["api_key"] = "ollama"
         elif self.base_url:
             llm_kwargs["base_url"] = self.base_url
+            if self.provider == "openai":
+                api_key = os.environ.get("OPENAI_API_KEY")
+                if not api_key and _is_local_hermes_proxy(self.base_url):
+                    api_key = _load_hermes_api_server_key()
+                if api_key:
+                    llm_kwargs["api_key"] = api_key
 
         # Forward user-provided kwargs
         for key in _PASSTHROUGH_KWARGS:
