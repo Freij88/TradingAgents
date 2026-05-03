@@ -137,16 +137,25 @@ docker compose --profile ollama run --rm tradingagents-ollama
 TradingAgents supports multiple LLM providers. Set the API key for your chosen provider:
 
 ```bash
-export OPENAI_API_KEY=...          # OpenAI (GPT)
-export GOOGLE_API_KEY=...          # Google (Gemini)
-export ANTHROPIC_API_KEY=...       # Anthropic (Claude)
-export XAI_API_KEY=...             # xAI (Grok)
-export DEEPSEEK_API_KEY=...        # DeepSeek
-export DASHSCOPE_API_KEY=...       # Qwen (Alibaba DashScope)
-export ZHIPU_API_KEY=...           # GLM (Zhipu)
-export OPENROUTER_API_KEY=...      # OpenRouter
-export ALPHA_VANTAGE_API_KEY=...   # Alpha Vantage
+export OPENAI_API_KEY=***          # OpenAI (GPT)
+export GOOGLE_API_KEY=***          # Google (Gemini)
+export ANTHROPIC_API_KEY=***       # Anthropic (Claude)
+export XAI_API_KEY=***             # xAI (Grok)
+export DEEPSEEK_API_KEY=***        # DeepSeek
+export DASHSCOPE_API_KEY=***       # Qwen (Alibaba DashScope)
+export ZHIPU_API_KEY=***           # GLM (Zhipu)
+export OPENROUTER_API_KEY=***      # OpenRouter
+export ALPHA_VANTAGE_API_KEY=***   # Alpha Vantage
 ```
+
+If you already use Hermes with `openai-codex` login, you can also route TradingAgents through your local Hermes API server instead of paying for a separate OpenAI API key:
+
+```bash
+# Hermes gateway/API server must be running on port 8642
+export OPENAI_API_KEY="$API_SERVER_KEY"   # optional if ~/.hermes/.env already has API_SERVER_KEY
+```
+
+Then set `llm_provider="openai"` and `backend_url="http://127.0.0.1:8642/v1"`, or choose `Hermes (Codex via local proxy)` in the CLI.
 
 For enterprise providers (e.g. Azure OpenAI, AWS Bedrock), copy `.env.enterprise.example` to `.env.enterprise` and fill in your credentials.
 
@@ -164,7 +173,7 @@ Launch the interactive CLI:
 tradingagents          # installed command
 python -m cli.main     # alternative: run directly from source
 ```
-You will see a screen where you can select your desired tickers, analysis date, LLM provider, research depth, and more.
+You will see a screen where you can select your desired tickers, analysis date, LLM provider, research depth, and more. To reuse your Hermes Codex login, select `Hermes (Codex via local proxy)`.
 
 <p align="center">
   <img src="assets/cli/cli_init.png" width="100%" style="display: inline-block; margin: 0 2%;">
@@ -209,6 +218,7 @@ from tradingagents.default_config import DEFAULT_CONFIG
 
 config = DEFAULT_CONFIG.copy()
 config["llm_provider"] = "openai"        # openai, google, anthropic, xai, deepseek, qwen, glm, openrouter, ollama, azure
+config["backend_url"] = "http://127.0.0.1:8642/v1"  # optional: Hermes/Codex local proxy
 config["deep_think_llm"] = "gpt-5.4"     # Model for complex reasoning
 config["quick_think_llm"] = "gpt-5.4-mini" # Model for quick tasks
 config["max_debate_rounds"] = 2
