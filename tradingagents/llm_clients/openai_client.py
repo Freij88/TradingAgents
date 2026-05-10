@@ -111,6 +111,19 @@ _PASSTHROUGH_KWARGS = (
     "api_key", "callbacks", "http_client", "http_async_client",
 )
 
+
+def _supports_reasoning_effort(model: Optional[str]) -> bool:
+    """Return True for model families known to accept reasoning_effort.
+
+    GPT-4.1-class models appear in the OpenAI picker but the CLI currently asks
+    for reasoning_effort for all OpenAI models. Passing that knob to models that
+    do not support it can trigger 400s at request time, so we only forward it to
+    reasoning-capable families.
+    """
+    if not model:
+        return False
+    return model.startswith(("gpt-5", "o")) or "codex" in model
+
 # Provider base URLs and API key env vars
 _PROVIDER_CONFIG = {
     "xai": ("https://api.x.ai/v1", "XAI_API_KEY"),
@@ -206,15 +219,22 @@ class OpenAIClient(BaseLLMClient):
                 if api_key:
                     llm_kwargs["api_key"] = api_key
 
-        # Forward user-provided kwargs
+        # Forward user-provided kwargs. reasoning_effort is only valid for
+        # reasoning-capable model families; the CLI currently prompts for it for
+        # every OpenAI model, including GPT-4.1-class models that can otherwise
+        # be used here for stable tool calling.
         for key in _PASSTHROUGH_KWARGS:
-            if key in self.kwargs:
-                llm_kwargs[key] = self.kwargs[key]
+            if key not in self.kwargs:
+                continue
+            if key == "reasoning_effort" and not _supports_reasoning_effort(self.model):
+                continue
+            llm_kwargs[key] = self.kwargs[key]
 
-        # Native OpenAI: use Responses API for consistent behavior across
-        # all model families. Third-party providers use Chat Completions.
-        if self.provider == "openai":
-            llm_kwargs["use_responses_api"] = True
+        # Do not force the Responses API for every OpenAI model. With the
+        # currently installed langchain-openai, ChatOpenAI can choose the safer
+        # default transport per model/payload; forcing /v1/responses here sends
+        # even standard tool-calling requests down the code path implicated in
+        # the user's 400 stack trace.
 
         # DeepSeek's thinking-mode quirks live in their own subclass so the
         # base NormalizedChatOpenAI stays free of provider-specific branches.
